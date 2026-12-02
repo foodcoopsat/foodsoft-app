@@ -596,23 +596,26 @@ class PickupApp extends FoodsoftApiApp
                     foreach ($article['grouporders'] as $group_order) {
                         // if already picked up, only if articles received
                         $pickup_with_app = array_key_exists($group_order['id'], $this->articles_pickedup);
+                        // no ordergroup = stock ("Lager"), always shown as picked up
+                        $is_stock = in_array($group_order['ordergroup_name'] ?? null, [null, "none"], true);
+                        $ordergroup_name = $is_stock ? "Lager" : $group_order['ordergroup_name'];
 
-                        if ($pickup_with_app) {
+                        if ($pickup_with_app || $is_stock) {
                             $pickup_with_app_count += 1;
                             $pickup += $group_order['received'];
                         }
 
                         if ($group_order['received'] > 0) {
                             $current_ordergroup = [
-                                'name' => $group_order['ordergroup_name'],
-                                'pickedup' => $pickup_with_app
+                                'name' => $ordergroup_name,
+                                'pickedup' => $pickup_with_app || $is_stock
                             ];
                             $article_ordergroups[] = $current_ordergroup;
                             $ordergroups[] = $current_ordergroup;
                         } else {
                             $article_ordergroups[] =  [
-                                'name' => $group_order['ordergroup_name']." - 0 erhalten",
-                                'pickedup' => $pickup_with_app
+                                'name' => $ordergroup_name . " - 0 erhalten",
+                                'pickedup' => $pickup_with_app || $is_stock
                             ];
                         }
                     }
