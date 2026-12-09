@@ -4,7 +4,6 @@ require_once("order-pickup.php");
 require_once("article-pickup.php");
 require_once("order-submit.php");
 require_once("article-submit.php");
-require_once("article-distribute.php");
 
 class PickupApp extends FoodsoftApiApp
 {
@@ -39,10 +38,10 @@ class PickupApp extends FoodsoftApiApp
         "weight_received_initial" => "urspr.",
         "weight_received" => "erhalten",
         "single_weights" => "Einzelgewichte",
-        "note" => "Notiz"
+        "note" => "Notiz",
+        #"distribute" => "Einkistln",
     ];
     public $show_order_comments = false;
-    public $show_summary_link = false;
 
     public function needs_api()
     {
@@ -51,12 +50,11 @@ class PickupApp extends FoodsoftApiApp
 
     public function __construct($config)
     {
-        parent::__construct($config);
+        parent::__construct($config); // parent: FoodsoftApiApp
 
         $this->show_only_received_orders = $config["show_only_received_orders"] ?? false;
         $this->show_order_comments = $config["show_order_comments"] ?? false;
         $this->self_distribution = $config["self_distribution"] ?? false;
-        $this->show_summary_link = $config['show_summary_link'] ?? false;
 
         // print "<pre>pickup::construct config:";
         // print_r($config);
@@ -64,26 +62,14 @@ class PickupApp extends FoodsoftApiApp
 
         $this->variable_weight_tag = $this->config["variable_weight"] ?? "*";
 
-        if ($this->action == "protocoll") {
+        if (str_contains($this->action, "protocol")) {
             $this->title = "Protokoll Abholen";
             $this->html_header();
             $this->html_title();
             $this->load_protocolls(); // load protocoll of the last 5 weeks
+            $this->load_article_distribution();
             $this->generate_table_from_protocoll($this->get["view"] ?? "chronological");
             $this->html_table($this->table, $this->table_headers);
-            $this->html_footer();
-            exit();
-        }
-
-        if ($this->action == "summary") {
-            $order_id = $this->get['order_id'] ?? null;
-            $article_id = $this->get['article_id'] ?? null;
-
-            $this->title = "Abholungsübersicht";
-            $this->html_header();
-            $this->html_title();
-            $this->load_protocolls(); // load protocoll of the last 5 weeks
-            $this->generate_summary_table($order_id, $article_id);
             $this->html_footer();
             exit();
         }
@@ -103,13 +89,12 @@ class PickupApp extends FoodsoftApiApp
 
                 // html output
                 $this->html_header([
-                    "../pickup.js?v=3",
-                    "../input.js?v=2",
+                    "../pickup.js",
+                    "../input.js",
                 ], [
                     "onload" => "init()",
                     "onbeforeunload" => "return before_unload()",
                 ]);
-                $this->html_menu();
                 $this->html_title();
                 $this->html_pickup_form();
             } else {
@@ -408,6 +393,7 @@ class PickupApp extends FoodsoftApiApp
     }
 
     public function table_change($row_index, $key)
+    // true if column data for $key changes from row $row_index-1 to $row_index
     {
         if ($row_index == 0)
             return true;
@@ -422,15 +408,38 @@ class PickupApp extends FoodsoftApiApp
 
     public function generate_table_from_protocoll($view = "chronological")
     {
+        $use_distribute_app = $this->config["distribute_app"] ?? true;
+        if ($use_distribute_app) {
+            $this->table_headers["distribute"] = "eingekistlt am, von";
+            $this->table_headers["distribute-note-group"] = "Einkistln Notiz";
+            $this->table_headers["distribute-note-all"] = "Einkistln Notiz an alle";
+            $this->table_headers["distribute-note-balancing"] = "Einkistln Notiz Abrechnung";
+        }
+
         parent::generate_table_from_protocoll();
 
         // print "<pre>";
+        // print_r($this->article_distribution_notes_for_balancing);
+        // print "</pre>";
         foreach ($this->table as $i => $row) {
             $this->table[$i]["price_diff"] = ($row["received"] - $row["ordered"]) * $row["price"];
             if ($row["weight_ordered"] == 0) {
                 $this->table[$i]["weight_ordered"] = "";
                 $this->table[$i]["weight_received"] = "";
                 $this->table[$i]["weight_received_initial"] = "";
+            }
+            if ($use_distribute_app) {
+                $id = $this->table[$i]["id"];
+                $distributed = $this->articles_distributed[$id]["distributed"] ?? false;
+                $has_note = $this->table[$i]["distribute-note-group"] = $this->article_distribution_notes_for_group[$id] ?? "";
+                $has_note |= $this->table[$i]["distribute-note-all"] = $this->article_distribution_notes_for_all[$id] ?? "";
+                $has_note |= $this->table[$i]["distribute-note-balancing"] = $this->article_distribution_notes_for_balancing[$id] ?? "";
+                if ($distributed || $has_note) {
+                    $this->table[$i]["distribute"] =
+                        ($distributed ? "" : "-- ") .
+                        substr($this->articles_distributed[$id]["date"], 0, -3) . " " . // skip seconds
+                        $this->articles_distributed[$id]["by"];
+                }
             }
         }
 
@@ -488,167 +497,5 @@ class PickupApp extends FoodsoftApiApp
         }
     }
 
-    public function get_foodsoft_orders($order_ids = null, $stock_orders = true)
-    {
-        $url = $this->api_url . "/orders" .
-            ($order_ids ?
-                "?ids=" . implode(
-                    ",",
-                    array_map('strval', $order_ids)
-                )
-                : ""
-            );
-        // print "api-url: $url\n";
-        $data = $this->api->getResource($url);
-        if ($stock_orders) {
-            $orders = $data["orders"];
-        } else {
-            $orders = array_filter($data["orders"], function ($order) {
-                // print_r($order);
-                // print $order["name"] != "Lager" ? "kein Lager" : "ist Lager";
-                // print "\n";
-                return $order["name"] != "Lager";
-            });
-        }
-
-        return $orders;
-    }
-
-    private function get_unique_ordergroups(array $ordergroups) {
-        $ordergroups_by_name = [];
-        foreach ($ordergroups as $ordergroup) {
-            $name = $ordergroup['name'];
-            $ordergroups_by_name[$name] =
-                ($ordergroups_by_name[$name] ?? true) && $ordergroup['pickedup'];
-        }
-        $ordergroups_unique = [];
-        foreach ($ordergroups_by_name as $name => $pickedup) {
-            $ordergroups_unique[] = ['name' => $name, 'pickedup' => $pickedup];
-        }
-
-        return $ordergroups_unique;
-    }
-
-    public function html_menu()
-    {
-        // hamburger menu with links to the pickup summary of all orders and the protocoll, if enabled
-        if (!$this->show_summary_link) {
-            return;
-        }
-        $links = [
-            "summary" => ["Abholungsübersicht", "Abholungsübersicht aller Bestellungen in neuem Fenster öffnen", []],
-            "protocoll" => ["Protokoll", "Protokoll der Abholungen in neuem Fenster öffnen", ["view" => "orders"]],
-        ];
-        $links_html = "";
-        foreach ($links as $action => [$label, $title, $params]) {
-            $links_html .= html_tag("a", [
-                "href" => "?" . http_build_query([
-                    "app" => "pickup",
-                    "action" => $action,
-                    ...$params,
-                    "access_token" => $this->api->access_token,
-                ]),
-                "target" => "_blank",
-                "rel" => "noopener",
-                "title" => $title,
-            ], $label);
-        }
-        $links_html .= "<hr>" . html_tag("a", ["href" => $this->api->foodsoft_url . "/logout", "target" => "_blank", "onclick" => "reload_on_return()"], "Abmelden");
-        print "<details class='app-menu'>" .
-            "<summary title='Menü' aria-label='Menü'><span></span><span></span><span></span></summary>" .
-            "<nav class='app-menu-dropdown'>" . $links_html . "</nav>" .
-            "</details>";
-    }
-
-    public function generate_summary_table(?int $order_id, ?int $article_id)
-    {
-        // load all states
-        $this->load_article_pickup_states("all");
-
-        // fetch all open orders
-        $orders = $this->get_foodsoft_orders($order_id ? [$order_id] : null);
-
-        // sort by pickup date, earliest first, orders without pickup date last
-        usort($orders, function ($a, $b) {
-            $a_time = strtotime($a['pickup'] ?? '') ?: PHP_INT_MAX;
-            $b_time = strtotime($b['pickup'] ?? '') ?: PHP_INT_MAX;
-            return $a_time <=> $b_time;
-        });
-
-        $table_data = [];
-        foreach ($orders as $order) {
-            if ($order['state'] != 'finished') {
-                // gets order detail
-                $current_order = $this->get_foodsoft_orders([$order['id']])[0];
-                $current_order['order_id'] = $current_order["id"];
-                $order_obj = $this->create_order($current_order);
-                $row_data = []; 
-                $ordergroups = [];
-
-                foreach ($order_obj->articles as $article) {
-                    if (null !== $article_id && $article['id'] != $article_id) continue;
-
-                    $article_obj = new ArticleDistribute($order_obj, $article); 
-                    $pickup = 0;
-                    $pickup_with_app_count = 0;
-                    $article_ordergroups = [];
-
-                    foreach ($article['grouporders'] as $group_order) {
-                        // if already picked up, only if articles received
-                        $pickup_with_app = array_key_exists($group_order['id'], $this->articles_pickedup);
-                        // no ordergroup = stock ("Lager"), always shown as picked up
-                        $is_stock = in_array($group_order['ordergroup_name'] ?? null, [null, "none"], true);
-                        $ordergroup_name = $is_stock ? "Lager" : $group_order['ordergroup_name'];
-
-                        if ($pickup_with_app || $is_stock) {
-                            $pickup_with_app_count += 1;
-                            $pickup += $group_order['received'];
-                        }
-
-                        if ($group_order['received'] > 0) {
-                            $current_ordergroup = [
-                                'name' => $ordergroup_name,
-                                'pickedup' => $pickup_with_app || $is_stock
-                            ];
-                            $article_ordergroups[] = $current_ordergroup;
-                            $ordergroups[] = $current_ordergroup;
-                        } else {
-                            $article_ordergroups[] =  [
-                                'name' => $ordergroup_name . " - 0 erhalten",
-                                'pickedup' => $pickup_with_app || $is_stock
-                            ];
-                        }
-                    }
-                    $row_data[] = [
-                        'article_name' => $article['name'],
-                        'ordered' => $article_obj->ordered,
-                        'received' => $article_obj->received, 
-                        'pickup_percent' => ($pickup ?? 0) > 0 ? round($pickup/$article_obj->received*100) : 0,
-                        'pickup' => $pickup,
-                        'pickup_count' => $pickup_with_app_count,
-                        'grouporders_count' => count($article['grouporders']),
-                        'ordergroups' => $this->get_unique_ordergroups($article_ordergroups),
-                    ];
-                }
-
-                // sort by article name (using poor mans intl collator replacement), articles not received last
-                $umlauts = ['ä' => 'a', 'ö' => 'o', 'ü' => 'u', 'ß' => 'ss'];
-                usort($row_data, function ($a, $b) use ($umlauts) {
-                    return [$a['received'] == 0, strtr(mb_strtolower($a['article_name']), $umlauts)]
-                        <=> [$b['received'] == 0, strtr(mb_strtolower($b['article_name']), $umlauts)];
-                });
-
-                $table_data[] = [
-                    'order_name' => $order['name'],
-                    'order_url' => $this->api->foodsoft_url . "/orders/" . $order['id'],
-                    'order_pickup' => $order['pickup'],
-                    'ordergroups' => $this->get_unique_ordergroups($ordergroups),
-                    'articles' => $row_data
-                ];
-            }
-        }
-        
-        print_summary_table($table_data);
-    }
 }
 ?>

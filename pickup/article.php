@@ -44,7 +44,8 @@ class Article
 
     public $distributed_by;
     public $distributed_at;
-    public $distribution_note;
+    public $distribution_note_for_group;
+    public $distribution_note_for_all;
 
     public $text_not_received = "nicht erhalten|doch erhalten";
 
@@ -67,10 +68,10 @@ class Article
         // keep this to handle migrated but not converted articles
         $this->set_unit_weight($data["unit"]); // $this->unit_weight = 0 if no unit found
         $this->set_unit_volume($data["unit"]); // $this->unit_volume = 0 if no unit found
+        $this->set_locked_weight($this->app->locked_weight_tags ?? []);
         $has_custom_unit = $data["unit"] && $this->unit_weight == 0 && $this->unit_volume == 0;
         $has_weight_or_vol_unit_in_unit_textfield = $data["unit"] && ($this->unit_weight || $this->unit_volume);
         $unit_text_parts = [$data["unit"]]; // may contain custom unit text
-        $has_custom_unit = $data["unit"] && $this->unit_weight == 0 && $this->unit_volume == 0;
 
         // unit system foodsoft 5.0+ used
         $unit = $data["unit_group_order"] ?? null;
@@ -90,19 +91,17 @@ class Article
             }
         }
         $this->unit = implode(" ", array_filter($unit_text_parts));
-        $order_allows_adaptable_weights = $order ? $this->order->has_adaptable_weights : true; // for tests, $order can be null
 
         if ($this->has_weight = ($this->unit_weight > 0)) {
             $this->price_per_kg = $this->price / $this->unit_weight * 1000;
         }
 
+
         if (($data["unit_billing"] ?? null) || $has_custom_unit) {
             $this->has_adaptable_weight =
-                $this->unit_weight > 0 && is_weight_unit($data["unit_billing"]) &&
-                $order_allows_adaptable_weights &&
-                !$this->has_locked_weight;
+                $this->unit_weight > 0 && is_weight_unit($data["unit_billing"] ?? "");
             $this->has_variable_weight =
-                !is_weight_unit($data["unit_group_order"] ?? "") && is_weight_unit($data["unit_billing"] ?? null);
+                !is_weight_unit($data["unit_group_order"] ?? "") && is_weight_unit($data["unit_billing"] ?? "");
             // Bestellung nach Stück/Packung/... aber Abrechnung nach Gewicht
 
             $this->has_adaptable_volume =
@@ -110,9 +109,9 @@ class Article
         } else {
             $this->has_adaptable_weight =
                 $this->has_weight &&
-                $order_allows_adaptable_weights &&
+                ($order ? $this->order->has_adaptable_weights : true) && // for tests, $order can be null
                 !$this->has_locked_weight;
-            // $this->has_variable_weight is set in article-pickup (variable_weight_tag)
+            // $this->has_variable_weight is set in article-pickup
         }
 
         if ($order) {
@@ -131,7 +130,7 @@ class Article
 
         // $app->article_state_save_method == "foodsoft-db-tolerance"
         // use tolerance to save pickup information
-        $tolerance_db = intval($this->tolerance);
+        $tolerance_db = $this->tolerance;
         $this->tolerance = $tolerance_db % 1000;
         $this->is_distributed = intdiv($tolerance_db, $this->app->base_distribution) % 10 == 1;
         $this->is_pickedup = intdiv($tolerance_db, $this->app->base_pickedup) % 10 == 1;
@@ -151,7 +150,8 @@ class Article
         } else {
             $this->distributed_at = "?";
         }
-        $this->distribution_note = $this->app->article_distribution_notes[$this->id] ?? "";
+        $this->distribution_note_for_group = $this->app->article_distribution_notes_for_group[$this->id] ?? "";
+        $this->distribution_note_for_all = $this->app->article_distribution_notes_for_all[$this->id] ?? "";
 
         $this->is_pickedup = $this->app->articles_pickedup[$this->id]["pickedup"] ??
             $this->is_pickedup;
@@ -177,10 +177,10 @@ class Article
         return $this->received > 0;
     }
 
-    private function set_locked_weight($tags, $unit)
+    private function set_locked_weight($tags)
     {
         $this->has_locked_weight = FALSE;
-        $look_for_lock_tags_in = $this->name . $unit;
+        $look_for_lock_tags_in = $this->name . $this->unit;
         foreach ($tags as $tag) {
             if (str_contains($look_for_lock_tags_in, $tag)) {
                 $this->has_locked_weight = TRUE;

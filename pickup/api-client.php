@@ -23,7 +23,7 @@ class ApiClient
         $foodcoop = basename($path);
         $this->foodcoop_name = $config["foodcoop_name"] ?? ucfirst($foodcoop);
         $foodsoft_url = $config["foodsoft_url"] ??
-            "https://app.foodcoops.at/$foodcoop";
+            ($config["foodsoft_base_url"] . $foodcoop);
         $this->foodsoft_url = $foodsoft_url;
         $this->foodsoft_host = parse_url($foodsoft_url, PHP_URL_HOST);
         $this->runs_on_local_server = $_SERVER["HTTP_HOST"] == "localhost";
@@ -220,8 +220,7 @@ class ApiClient
                 print "Abbruch!\n";
                 exit();
             }
-        } elseif (json_decode($response) === null && str_contains($response, "Error")) {
-            // non-json error
+        } elseif (is_string($response) && str_contains($response, "Error")) {
             print ($response);
         } else { // expect $response to be valid json string
             // print "<pre style='background-color: #EEE;'>\n";

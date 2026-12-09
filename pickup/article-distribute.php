@@ -156,36 +156,37 @@ class ArticleDistribute extends Article
                     "update_received('$input_id', 'reset');"
                 )
             );
-            if ($this->has_adaptable_weight) {
-                print html_tag(
-                    "p",
-                    [],
-                    html_button(
-                        "&ddarr; Gesamtgewicht auf Gruppen aufteilen",
-                        "button-distribute-$this->id",
-                        "update_received('$input_id', 'distribute-total');"
-                    )
-                );
-                print html_tag(
-                    "p",
-                    [],
-                    html_button(
-                        "&uuarr; Gesamtgewicht von Gruppen übernehmen",
-                        "button-sum-$this->id",
-                        "update_received('$input_id', 'update-sum');"
-                    )
-                );
-            } else {
-                print html_tag(
-                    "p",
-                    [],
-                    html_button(
-                        "&uuarr; Gesamtanzahl von $this->n_grouporders Gruppen übernehmen",
-                        "button-sum-$this->id",
-                        "update_received('$input_id', 'update-sum');"
-                    )
-                );
-            }
+            $quantity = $this->has_adaptable_weight ? "gewicht" : "anzahl";
+            // if ($this->has_adaptable_weight) {
+            print html_tag(
+                "p",
+                [],
+                html_button(
+                    "&ddarr; Gesamt$quantity auf Gruppen aufteilen",
+                    "button-distribute-$this->id",
+                    "update_received('$input_id', 'distribute-total');"
+                )
+            );
+            print html_tag(
+                "p",
+                [],
+                html_button(
+                    "&uuarr; Gesamt$quantity von Gruppen übernehmen",
+                    "button-sum-$this->id",
+                    "update_received('$input_id', 'update-sum');"
+                )
+            );
+            // } else {
+            //     print html_tag(
+            //         "p",
+            //         [],
+            //         html_button(
+            //             "&uuarr; Gesamtanzahl von $this->n_grouporders Gruppen übernehmen",
+            //             "button-sum-$this->id",
+            //             "update_received('$input_id', 'update-sum');"
+            //         )
+            //     );
+            // }
         }
 
     }
@@ -194,6 +195,10 @@ class ArticleDistribute extends Article
         $table = [];
         foreach ($this->grouporders as $id => $grouporder) {
             $received = $grouporder["received"];
+            $pickedup = $this->app->articles_pickedup[$id]["pickedup"] ?? false;
+            // print "<pre>";
+            // print "id: $id " . ($this->app->articles_pickedup[$id]["pickedup"] ?? "--");
+            // print "</pre>";
             $weight_received = $grouporder["weight_received"] ?? 0;
             if ($this->app->edit_received) {
                 $input = new form_input();
@@ -226,14 +231,15 @@ class ArticleDistribute extends Article
                     "checkbox-$id",
                     "ajaxOnChange(this);",
                     true,
-                    $this->is_distributed
+                    $this->is_distributed || $pickedup,
                 ),
                 "ordered" => $grouporder["ordered"],
                 "received" => $received,
                 "weight_ordered" => $grouporder["weight_ordered"] ?? "",
                 "weight_received" => $weight_received,
                 "group_name" => $grouporder["name"],
-                "note" => $this->html_grouporder_note($id, $grouporder["name"])
+                "note" => $this->html_grouporder_note($id, $grouporder["name"]),
+                "class" => $pickedup ? "pickedup" : "",
             ];
 
         }
