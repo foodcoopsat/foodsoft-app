@@ -70,6 +70,7 @@ class Article
         $has_custom_unit = $data["unit"] && $this->unit_weight == 0 && $this->unit_volume == 0;
         $has_weight_or_vol_unit_in_unit_textfield = $data["unit"] && ($this->unit_weight || $this->unit_volume);
         $unit_text_parts = [$data["unit"]]; // may contain custom unit text
+        $has_custom_unit = $data["unit"] && $this->unit_weight == 0 && $this->unit_volume == 0;
 
         // unit system foodsoft 5.0+ used
         $unit = $data["unit_group_order"] ?? null;
@@ -89,24 +90,19 @@ class Article
             }
         }
         $this->unit = implode(" ", array_filter($unit_text_parts));
-<<<<<<< HEAD
         $order_allows_adaptable_weights = $order ? $this->order->has_adaptable_weights : true; // for tests, $order can be null
-=======
->>>>>>> 8ccec3f (Prepare upgrade to Foodsoft 5.0)
 
         if ($this->has_weight = ($this->unit_weight > 0)) {
             $this->price_per_kg = $this->price / $this->unit_weight * 1000;
         }
 
-
-<<<<<<< HEAD
-        if ($data["unit_billing"] ?? null) {
+        if (($data["unit_billing"] ?? null) || $has_custom_unit) {
             $this->has_adaptable_weight =
                 $this->unit_weight > 0 && is_weight_unit($data["unit_billing"]) &&
                 $order_allows_adaptable_weights &&
                 !$this->has_locked_weight;
             $this->has_variable_weight =
-                !is_weight_unit($data["unit_group_order"] ?? "") && is_weight_unit($data["unit_billing"]);
+                !is_weight_unit($data["unit_group_order"] ?? "") && is_weight_unit($data["unit_billing"] ?? null);
             // Bestellung nach Stück/Packung/... aber Abrechnung nach Gewicht
 
             $this->has_adaptable_volume =
@@ -117,23 +113,6 @@ class Article
                 $order_allows_adaptable_weights &&
                 !$this->has_locked_weight;
             // $this->has_variable_weight is set in article-pickup (variable_weight_tag)
-=======
-        if (($data["unit_billing"] ?? null) || $has_custom_unit) {
-            $this->has_adaptable_weight =
-                $this->unit_weight > 0 && is_weight_unit($data["unit_billing"]);
-            $this->has_variable_weight =
-                !is_weight_unit($data["unit_group_order"]) && is_weight_unit($data["unit_billing"]);
-            // Bestellung nach Stück/Packung/... aber Abrechnung nach Gewicht
-
-            $this->has_adaptable_volume =
-                $this->unit_volume > 0 && is_volume_unit($data["unit_billing"]);
-        } else {
-            $this->has_adaptable_weight =
-                $this->has_weight &&
-                ($order ? $this->order->has_adaptable_weights : true) && // for tests, $order can be null
-                !$this->has_locked_weight;
-            // $this->has_variable_weight is set in article-pickup
->>>>>>> 8ccec3f (Prepare upgrade to Foodsoft 5.0)
         }
 
         if ($order) {
@@ -201,11 +180,7 @@ class Article
     private function set_locked_weight($tags, $unit)
     {
         $this->has_locked_weight = FALSE;
-<<<<<<< HEAD
         $look_for_lock_tags_in = $this->name . $unit;
-=======
-        $look_for_lock_tags_in = $this->name . $this->unit;
->>>>>>> 8ccec3f (Prepare upgrade to Foodsoft 5.0)
         foreach ($tags as $tag) {
             if (str_contains($look_for_lock_tags_in, $tag)) {
                 $this->has_locked_weight = TRUE;
