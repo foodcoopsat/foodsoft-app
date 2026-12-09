@@ -90,7 +90,7 @@ class FoodsoftApiApp extends FoodsoftApp
     public function get_foodsoft_users($skip_users_without_ordergroup = true)
     {
         $data = $this->api->getResource($this->api_url . "/users");
-        $users = $data["users"];
+        $users = $data["users"] ?? [];
 
         // filter users without ordergroup
         if ($skip_users_without_ordergroup) {

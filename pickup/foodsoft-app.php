@@ -128,7 +128,7 @@ class FoodsoftApp
                 [
                     "../styles/normalize.css",
                     "../styles/fonts.css",
-                    "../styles/global.css?v=2",
+                    "../styles/global.css?v=7"
                 ],
                 [
                     "rel" => "stylesheet",
@@ -286,12 +286,11 @@ class FoodsoftApp
                 } elseif (is_numeric($data)) {
                     $align = "right";
                     if (str_contains($key, "weight")) {
-                        $data = weight_str($data);
-                        // if ($data < 1000)
-                        //     $data = sprintf("%.0f g", $data);
-                        // else
-                        //     //$data = sprintf("%.3f kg", $data / 1000.);
-                        //     $data = $this->loc_floatstr(sprintf("%g kg", $data / 1000.));
+                        if ($data < 1000)
+                            $data = sprintf("%.0f g", $data);
+                        else
+                            //$data = sprintf("%.3f kg", $data / 1000.);
+                            $data = $this->loc_floatstr(sprintf("%g kg", $data / 1000.));
                     } elseif (str_contains($key, "price")) {
                         $data = $this->local_currency_str(
                             $data,
