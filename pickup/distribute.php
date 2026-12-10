@@ -50,6 +50,10 @@ class DistributeApp extends FoodsoftApiApp
             // exit;
 
             $this->load_protocolls();
+            $this->load_article_pickup_states("all"); // for all ordergroups
+            // print "<pre>articles_pickedup: ";
+            // print_r($this->articles_pickedup);
+            // exit;
 
             $this->html_header([
                 "../distribute.js",

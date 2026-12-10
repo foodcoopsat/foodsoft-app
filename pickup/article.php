@@ -44,7 +44,8 @@ class Article
 
     public $distributed_by;
     public $distributed_at;
-    public $distribution_note;
+    public $distribution_note_for_group;
+    public $distribution_note_for_all;
 
     public $text_not_received = "nicht erhalten|doch erhalten";
 
@@ -151,7 +152,8 @@ class Article
         } else {
             $this->distributed_at = "?";
         }
-        $this->distribution_note = $this->app->article_distribution_notes[$this->id] ?? "";
+        $this->distribution_note_for_group = $this->app->article_distribution_notes_for_group[$this->id] ?? "";
+        $this->distribution_note_for_all = $this->app->article_distribution_notes_for_all[$this->id] ?? "";
 
         $this->is_pickedup = $this->app->articles_pickedup[$this->id]["pickedup"] ??
             $this->is_pickedup;

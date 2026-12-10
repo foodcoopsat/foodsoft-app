@@ -308,24 +308,28 @@ class ArticlePickup extends Article
 
     private function html_distributed()
     {
+        $has_note = $this->distribution_note_for_all || $this->distribution_note_for_group;
+        $message = "";
         if ($this->is_distributed) {
+            $message = "Eingekistlt" .
+                " von " . $this->distributed_by .
+                " am " . $this->distributed_at . " ";
+        } elseif ($has_note) {
+            $message = "Hinweis vom Einkistln" .
+                " von " . $this->distributed_by .
+                " am " . $this->distributed_at;
+        }
+        if ($has_note)
+            $message .= ":";
+        $message .= $this->distribution_note_for_all ? " Hinweis an alle: " . $this->distribution_note_for_all : "";
+        if ($this->distribution_note_for_all && $this->distribution_note_for_group)
+            $message .= " --";
+        $message .= $this->distribution_note_for_group ? " Hinweis für dich: " . $this->distribution_note_for_group : "";
+        if ($message) {
             print "<br>" . html_tag(
                 "i",
                 [],
-                html_symbol("kistl.png", "baseline", 14) . " " .
-                "Eingekistlt" .
-                " von " . $this->distributed_by .
-                " am " . $this->distributed_at .
-                ($this->distribution_note ? " Hinweis: " . $this->distribution_note : "")
-            );
-        } elseif ($this->distribution_note) {
-            print "<br>" . html_tag(
-                "i",
-                [],
-                "Hinweis vom Einkistln" .
-                " von " . $this->distributed_by .
-                " am " . $this->distributed_at . ": " .
-                $this->distribution_note
+                html_symbol("kistl.png", "baseline", 14) . " " . $message
             );
         }
     }

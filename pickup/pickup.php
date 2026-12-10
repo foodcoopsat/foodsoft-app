@@ -63,12 +63,12 @@ class PickupApp extends FoodsoftApiApp
         // print "</pre>";
 
         $this->variable_weight_tag = $this->config["variable_weight"] ?? "*";
-
-        if ($this->action == "protocoll") {
+        if (str_contains($this->action, "protocol")) {
             $this->title = "Protokoll Abholen";
             $this->html_header();
             $this->html_title();
             $this->load_protocolls(); // load protocoll of the last 5 weeks
+            $this->load_article_distribution();
             $this->generate_table_from_protocoll($this->get["view"] ?? "chronological");
             $this->html_table($this->table, $this->table_headers);
             $this->html_footer();
@@ -408,6 +408,7 @@ class PickupApp extends FoodsoftApiApp
     }
 
     public function table_change($row_index, $key)
+    // true if column data for $key changes from row $row_index-1 to $row_index
     {
         if ($row_index == 0)
             return true;
@@ -422,15 +423,38 @@ class PickupApp extends FoodsoftApiApp
 
     public function generate_table_from_protocoll($view = "chronological")
     {
+        $use_distribute_app = $this->config["distribute_app"] ?? true;
+        if ($use_distribute_app) {
+            $this->table_headers["distribute"] = "eingekistlt am, von";
+            $this->table_headers["distribute-note-group"] = "Einkistln Notiz";
+            $this->table_headers["distribute-note-all"] = "Einkistln Notiz an alle";
+            $this->table_headers["distribute-note-balancing"] = "Einkistln Notiz Abrechnung";
+        }
+
         parent::generate_table_from_protocoll();
 
         // print "<pre>";
+        // print_r($this->article_distribution_notes_for_balancing);
+        // print "</pre>";
         foreach ($this->table as $i => $row) {
             $this->table[$i]["price_diff"] = ($row["received"] - $row["ordered"]) * $row["price"];
             if ($row["weight_ordered"] == 0) {
                 $this->table[$i]["weight_ordered"] = "";
                 $this->table[$i]["weight_received"] = "";
                 $this->table[$i]["weight_received_initial"] = "";
+            }
+            if ($use_distribute_app) {
+                $id = $this->table[$i]["id"];
+                $distributed = $this->articles_distributed[$id]["distributed"] ?? false;
+                $has_note = $this->table[$i]["distribute-note-group"] = $this->article_distribution_notes_for_group[$id] ?? "";
+                $has_note |= $this->table[$i]["distribute-note-all"] = $this->article_distribution_notes_for_all[$id] ?? "";
+                $has_note |= $this->table[$i]["distribute-note-balancing"] = $this->article_distribution_notes_for_balancing[$id] ?? "";
+                if ($distributed || $has_note) {
+                    $this->table[$i]["distribute"] =
+                        ($distributed ? "" : "-- ") .
+                        substr($this->articles_distributed[$id]["date"], 0, -3) . " " . // skip seconds
+                        $this->articles_distributed[$id]["by"];
+                }
             }
         }
 

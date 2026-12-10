@@ -13,7 +13,9 @@ function id_article(element) {
     if (element.id.includes("grouporder"))
         return element.getAttribute('data-article-id');
     else // input-weight_received-218962
-        return element.id.split("-")[2];
+        // return element.id.split("-")[2];
+        return element.id.split("-").slice(-1)[0];
+
 }
 
 function is_grouporder(element) {
@@ -73,6 +75,7 @@ function update_received(element, action = "none") {
     }
     const article_id = id_article(element);
     const is_weight = element.id.includes("weight");
+    const is_number = !is_weight;
     const total_id = "input-" + (is_weight ? "weight_" : "") + "received-" + article_id;
     let total = get_int_value(total_id, 0);
     //console.log("update_received(" + element.id + ", " + action + "): article_id=" + article_id + ", total_id=" + total_id + ", total= " + total);
@@ -81,17 +84,58 @@ function update_received(element, action = "none") {
 
     let grouporder_sum = 0;
     if (action == "distribute-total") {
+        const received = [];
         for (const e of grouporders) {
-            grouporder_sum += parseFloat(get_data(e, "received"));
+            const r = parseFloat(get_data(e, "received"));
+            grouporder_sum += r;
+            received.push(r);
         }
-        const entity = total / grouporder_sum;
-        console.log("  entity=" + entity);
-        for (const e of grouporders) {
-            e.value = Math.round(parseFloat(get_data(e, "received") * entity));
-            ajaxOnChange(e);
+        const factor = total / grouporder_sum;
+        const exact = received.map(n => n * factor);
+        const result = exact.map(is_weight ? Math.round : Math.floor);
+        if (is_number) { // integer algorithm
+            let remaining = total -
+                result.reduce((sum, n) => sum + n, 0);
+            const fractions = exact.map((n, i) => ({
+                index: i,
+                fraction: n - result[i]
+            }));
+
+            // for (let i = 0; i < fractions.length; i++) {
+            //     const j = fractions[i].index;
+            //     console.log("  " + j + ": " + fractions[i].fraction +
+            //         " ordered: " + ordered[j] + " => " + exact[j] + " => " + result[j]
+            //     );
+            // }
+
+            fractions.sort((a, b) =>
+                b.fraction - a.fraction || a.index - b.index
+            );
+            // sort function (a, b) => ...
+            // A negative value indicates that a should come before b.
+            // A positive value indicates that a should come after b.
+            // Zero or NaN indicates that a and b are considered equal.
+            // bewirkt eine absteigende Sortierung der fractions: größte zuerstm ...
+
+            // console.log("fractions sorted:");
+            // for (let i = 0; i < fractions.length; i++) {
+            //     const j = fractions[i].index;
+            //     console.log("  " + j + ": " + fractions[i].fraction +
+            //         " ordered: " + ordered[j] + " => " + exact[j] + " => " + result[j]
+            //     );
+            // }
+
+            for (let i = 0; i < remaining; i++) {
+                result[fractions[i].index]++;
+            }
         }
-        grouporder_sum = total;
-    } else {
+
+        for (i = 0; i < grouporders.length; i++) {
+            grouporders[i].value = result[i];
+            ajaxOnChange(grouporders[i]);
+        }
+        grouporder_sum = total; // for debuggung only
+    } else { // action: reset, update-sum, ajax
         for (const e of grouporders) {
             if (action == "reset") {
                 e.value = get_data(e, "received");
@@ -186,8 +230,8 @@ function ajaxOnChange(element) {
         add_grouporder_ids = !element.id.includes("grouporder");
     } else if (element.type == "textarea") {
         value = element.value;
-        console.log("   element type: " + element.type + ", value: " + value);
-        add_grouporder_ids = !element.id.includes("grouporder") && !element.id.includes("balancing");
+        add_grouporder_ids = !element.id.includes("grouporder"); // && !element.id.includes("balancing");
+        console.log("   element type: " + element.type + ", value: " + value + ", go-ids: " + add_grouporder_ids);
     } else {
         console.log("   unknown element type: " + element.type + ", value: " + value);
     }

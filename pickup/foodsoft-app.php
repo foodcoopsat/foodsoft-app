@@ -30,7 +30,10 @@ class FoodsoftApp
     public $articles_pickedup = [];
     public $articles_distributed = [];
     public $articles_distribution_received = [];
-    public $article_distribution_notes = [];
+    public $article_distribution_notes_for_group = [];
+    public $article_distribution_notes_for_all = [];
+    public $article_distribution_notes_for_balancing = [];
+
     public $article_notes = [];
     public $article_grouporder_ids = [];
     public $locked_weight_tags;
@@ -49,7 +52,10 @@ class FoodsoftApp
     {
         global $_POST;
         global $_GET;
-        umask(0);
+        umask(0); // Setting the umask to 0000 (or just 0) means that newly created files 
+        // or directories created will have no privileges initially revoked. 
+        // In other words, a umask of zero will cause all files to be created 
+        // as 0666 or world-writable. Directories created while umask is 0 will be 0777.
 
         $this->get = $_GET;
         $this->post = $_POST;
@@ -69,6 +75,9 @@ class FoodsoftApp
 
         $this->time_now = $config["time_now"] ?? "today"; // today: time = 00:00:00, needed for days_ago() to give correct result (wrong: "now")
         $this->n_weeks = $this->config["n_weeks"] ?? 5;
+        $weeks = $this->get["weeks"] ?? null;
+        if ($weeks)
+            $this->n_weeks = intval($weeks);
 
         $this->debug = $config["debug"] ?? false;
 
@@ -338,7 +347,11 @@ class FoodsoftApp
 
     public function load_article_distribution()
     {
-        $distribution_notes = [];
+        // $this->debug = true;
+        $this->article_distribution_notes_for_group = [];
+        $this->article_distribution_notes_for_all = [];
+        $this->article_distribution_notes_for_balancing = [];
+
         foreach ($this->load_data("distribute", "protocolls") as $entry) {
             // entry: "element_id":"checkbox-2621305","value":true
             if ($element_id = $entry["element_id"] ?? null) {
@@ -360,21 +373,20 @@ class FoodsoftApp
                     // note-textarea-218962
                     // note-textarea-grouporder-2619460
                     if ($items[2] == "grouporder") {
-                        $distribution_notes[$id][] = $entry["value"];
+                        $this->article_distribution_notes_for_group[$id] = $entry["value"];
                         $this->add_distribution_username_and_date($id, $entry);
-                    } elseif ($items[2] == "balancing") {
-                        // ignore note for balancing
-                    } elseif (key_exists("groupoder_ids", $entry)) { // "grouporder_ids":[2628990,2629779,2630037]
-                        foreach ($entry["groupoder_ids"] as $id) {
-                            $distribution_notes[$id][] = $entry["value"];
+                    } elseif (key_exists("grouporder_ids", $entry)) { // "grouporder_ids":[2628990,2629779,2630037]
+                        foreach ($entry["grouporder_ids"] as $id) {
+                            if ($items[2] == "balancing") {
+                                $this->article_distribution_notes_for_balancing[$id] = $entry["value"];
+                            } else {
+                                $this->article_distribution_notes_for_all[$id] = $entry["value"];
+                            }
                             $this->add_distribution_username_and_date($id, $entry);
                         }
                     }
                 }
             }
-        }
-        foreach ($distribution_notes as $id => $notes) {
-            $this->article_distribution_notes[$id] = implode(" ", $notes);
         }
     }
 
@@ -406,10 +418,18 @@ class FoodsoftApp
             "current" => sprintf("-%04d", $this->ordergroup_id),
             "none" => "",
         ];
-        return $app_name . "/$dir/" .
-            date("Y/Y-W", strtotime("-$week weeks")) .
+        $time_reference = $this->config["time_pickup"] ?? null;
+        if ($time_reference !== null)
+            $time_reference = strtotime($time_reference);
+        $date = date("Y/Y-W", strtotime("-$week weeks", $time_reference));
+        $filename = $app_name . "/$dir/" .
+            $date .
             $ordergroup_filename_items[$include_ordergroup] .
             ".txt";
+        // print "<pre>";
+        // print $this->config["time_pickup"] ?? "no time_pickup";
+        // print " $filename";
+        return $filename;
     }
 
 
